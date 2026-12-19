@@ -1,6 +1,7 @@
 # Dependencies
 import logging
 import random
+import signal
 import threading
 import time
 
@@ -8,9 +9,8 @@ import socketio
 from animate import all_animations
 from config import get_config
 from dotenv import load_dotenv
-from rpi_ws281x import PixelStrip
 from tenacity import after_log, retry, stop_after_attempt, wait_fixed
-from utils import spread_colors, strip_set_colors
+from utils import create_strip, shutdown, spread_colors, strip_set_colors
 
 # Config
 load_dotenv()
@@ -108,6 +108,12 @@ def refresh_strip():
                 pixel_strip.show()
 
 
+def handle_stop(signum, frame):
+    """Blank the strip and exit when stopped (e.g. `service lumiere-client stop`)."""
+    logger.info(f"Signal {signum}, turning off the strip and exiting")
+    shutdown(pixel_strip, strip_lock, config["gamma_correction"])
+
+
 @retry(
     stop=stop_after_attempt(10),
     wait=wait_fixed(5),
@@ -117,28 +123,16 @@ def main():
     """Main program logic."""
     global pixel_strip
 
-    # Create NeoPixel object with appropriate configuration.
-    # TODO: Should other params be configurable
-    # TODO: This is not well documented.
-    # strip = PixelStrip(LED_COUNT, LED_PIN, LED_FREQ_HZ, LED_DMA, LED_INVERT, LED_BRIGHTNESS, LED_CHANNEL)
-    pixel_strip = PixelStrip(
-        config["pixel_length"],
-        config["gpio_channel"],
-        dma=config["dma_channel"],
-        brightness=config["brightness"],
-        strip_type=config["strip_type"],
-        freq_hz=800000,
-        invert=False,
-        channel=0,
-        gamma=None,
-    )
-
-    pixel_strip.begin()
+    pixel_strip = create_strip(config)
 
     # On a retry the new strip's buffer is black; restore the last colors so
     # the refresher doesn't blank the lights.
     if previous_spread:
         strip_set_colors(pixel_strip, previous_spread, config["gamma_correction"])
+
+    # Turn the strip off when the service is stopped
+    signal.signal(signal.SIGTERM, handle_stop)
+    signal.signal(signal.SIGINT, handle_stop)
 
     # Start the refresher once, even if main() is retried
     global refresher_started

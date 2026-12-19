@@ -1,26 +1,15 @@
-from os import environ
-from rpi_ws281x import ws
 import logging
+from os import environ
+
+from utils import STRIP_TYPES
 
 
 def get_config():
     """Simple function to get values from environment variables and provide defaults"""
 
-    # Convert strip type
-    strip_type_options = {
-        "rgb": ws.WS2811_STRIP_RGB,
-        "rbg": ws.WS2811_STRIP_RBG,
-        "grb": ws.WS2811_STRIP_GRB,
-        "gbr": ws.WS2811_STRIP_GBR,
-        "brg": ws.WS2811_STRIP_BRG,
-        "bgr": ws.WS2811_STRIP_BGR,
-    }
-    strip_type = environ.get("STRIP_TYPE", "rgb")
-    strip_type = (
-        strip_type_options[strip_type]
-        if strip_type in strip_type_options
-        else ws.WS2811_STRIP_RGB
-    )
+    # Strip color order, mapped to rpi_ws281x constants in create_strip
+    strip_type = environ.get("STRIP_TYPE", "rgb").lower()
+    strip_type = strip_type if strip_type in STRIP_TYPES else "rgb"
 
     return {
         "api_domain": environ.get("API_DOMAIN", "https://api.lumiere.lighting"),

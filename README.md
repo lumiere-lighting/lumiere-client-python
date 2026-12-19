@@ -20,15 +20,29 @@ Configuration is managed through environment variables. These can be managed in 
 - `MAX_SPREAD`: When displaying pixels, the spread is the amount of repeating of a color. Should be 1 or great; defaults to `5`.
 - `LOG_LEVEL`: Sets the [minimum log level](https://docs.python.org/3/library/logging.html#levels); defaults to warning.
 - `FRAME_RATE`: The frame rate for animations, might help with light rendering issues; defaults to 30.
+- `REFRESH_INTERVAL`: Seconds between re-sending the current colors, so a corrupted frame heals; `0` turns it off; defaults to 5.
 - `GAMMA_CORRECTION`: [Gamma correction](https://learn.adafruit.com/led-tricks-gamma-correction) constant; set to 0 to turn off; defaults to 2.3.
 
 ## Usage
 
-Run with `uv run lumiere-client/client.py`
+Run with `uv run lumiere-client/client.py`. Stopping it (SIGTERM or Ctrl-C) turns the strip off.
 
 Note that `sudo` is necessary to be able to access the GPIO pins. ??
 
-## Deplopyment
+## Tests
+
+```sh
+uv sync
+uv run pytest
+```
+
+The tests use a fake strip, so they run anywhere. `rpi-ws281x` is only
+installed on Linux, and only `utils.create_strip` imports it.
+
+On a Pi, use `uv run --no-dev` (as the init script does) so pytest isn't
+installed there.
+
+## Deployment
 
 ### Raspberry Pi
 
