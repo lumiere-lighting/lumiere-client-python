@@ -5,12 +5,19 @@ from coloraide import Color
 from rpi_ws281x import Color as PixelColor
 
 
+# Channel value (0 - 1) to a byte (0 - 255).  Clamped so an out of range
+# value can't spill into another channel of the packed pixel color.
+def channel_to_byte(value, gamma_correction):
+    value = min(max(value, 0.0), 1.0)
+    return min(max(math.ceil(gamma_correct(value, gamma_correction) * 255), 0), 255)
+
+
 # Coloraide color to pixel
 def color_to_pixel(color, gamma_correction):
     return PixelColor(
-        math.ceil(gamma_correct(color.get("srgb.red"), gamma_correction) * 255),
-        math.ceil(gamma_correct(color.get("srgb.green"), gamma_correction) * 255),
-        math.ceil(gamma_correct(color.get("srgb.blue"), gamma_correction) * 255),
+        channel_to_byte(color.get("srgb.red"), gamma_correction),
+        channel_to_byte(color.get("srgb.green"), gamma_correction),
+        channel_to_byte(color.get("srgb.blue"), gamma_correction),
     )
 
 

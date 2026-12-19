@@ -1,6 +1,8 @@
 # Dependencies
 import logging
 import random
+import threading
+import time
 
 import socketio
 from animate import all_animations
@@ -28,6 +30,10 @@ previous_spread = None
 
 # Global strip
 pixel_strip = None
+
+# Guards writes to the strip so the refresher never sends mid-animation
+strip_lock = threading.Lock()
+refresher_started = False
 
 
 # Socket on connection
@@ -62,20 +68,23 @@ def lights(lights):
         lights["colors"], config["pixel_length"], lights["id"], config["max_spread"]
     )
 
-    # Animate if we know previous lights
-    if previous_spread:
-        id = lights["id"]
-        random.seed(f"{id}-animation")
-        animation = random.choice(all_animations)
-        animation(
-            previous_spread,
-            spread,
-            pixel_strip,
-            lights["id"],
-            framerate=config["frame_rate"],
-            gamma_correction=config["gamma_correction"],
-        )
-    else:
+    with strip_lock:
+        # Animate if we know previous lights
+        if previous_spread:
+            id = lights["id"]
+            random.seed(f"{id}-animation")
+            animation = random.choice(all_animations)
+            animation(
+                previous_spread,
+                spread,
+                pixel_strip,
+                lights["id"],
+                framerate=config["frame_rate"],
+                gamma_correction=config["gamma_correction"],
+            )
+
+        # Always end on the exact final colors, which also re-sends them in
+        # case the last animation frame was corrupted.
         strip_set_colors(pixel_strip, spread, config["gamma_correction"])
         pixel_strip.show()
 
@@ -88,6 +97,15 @@ def lights(lights):
 @sio.event
 def disconnect():
     logger.info("disconnected from server")
+
+
+def refresh_strip():
+    """Periodically re-send the current colors so a corrupted frame heals."""
+    while True:
+        time.sleep(config["refresh_interval"])
+        with strip_lock:
+            if pixel_strip is not None:
+                pixel_strip.show()
 
 
 @retry(
@@ -116,6 +134,17 @@ def main():
     )
 
     pixel_strip.begin()
+
+    # On a retry the new strip's buffer is black; restore the last colors so
+    # the refresher doesn't blank the lights.
+    if previous_spread:
+        strip_set_colors(pixel_strip, previous_spread, config["gamma_correction"])
+
+    # Start the refresher once, even if main() is retried
+    global refresher_started
+    if config["refresh_interval"] > 0 and not refresher_started:
+        threading.Thread(target=refresh_strip, daemon=True).start()
+        refresher_started = True
 
     # Connect to server
     sio.connect(config["api_domain"])
