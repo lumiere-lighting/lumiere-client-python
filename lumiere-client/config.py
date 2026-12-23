@@ -22,5 +22,5 @@ def get_config():
         "log_level": int(environ.get("LOG_LEVEL", logging.WARNING)),
         "frame_rate": int(environ.get("FRAME_RATE", 30)),
         "gamma_correction": float(environ.get("GAMMA_CORRECTION", "2.3")),
-        "refresh_interval": float(environ.get("REFRESH_INTERVAL", 5)),
+        "refresh_delay": float(environ.get("REFRESH_DELAY", 5)),
     }

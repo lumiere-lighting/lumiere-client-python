@@ -3,7 +3,6 @@ import logging
 import random
 import signal
 import threading
-import time
 
 import socketio
 from animate import all_animations
@@ -31,9 +30,11 @@ previous_spread = None
 # Global strip
 pixel_strip = None
 
-# Guards writes to the strip so the refresher never sends mid-animation
+# Guards writes to the strip so a refresh never sends mid-animation
 strip_lock = threading.Lock()
-refresher_started = False
+
+# Pending one-time refresh, see schedule_refresh
+refresh_timer = None
 
 
 # Socket on connection
@@ -69,6 +70,8 @@ def lights(lights):
     )
 
     with strip_lock:
+        cancel_refresh()
+
         # Animate if we know previous lights
         if previous_spread:
             id = lights["id"]
@@ -87,6 +90,7 @@ def lights(lights):
         # case the last animation frame was corrupted.
         strip_set_colors(pixel_strip, spread, config["gamma_correction"])
         pixel_strip.show()
+        schedule_refresh()
 
     # Keep track of lights
     previous_lights = lights
@@ -100,12 +104,29 @@ def disconnect():
 
 
 def refresh_strip():
-    """Periodically re-send the current colors so a corrupted frame heals."""
-    while True:
-        time.sleep(config["refresh_interval"])
-        with strip_lock:
-            if pixel_strip is not None:
-                pixel_strip.show()
+    """Re-send the current colors, in case the last frame was corrupted."""
+    with strip_lock:
+        if pixel_strip is not None:
+            pixel_strip.show()
+
+
+def cancel_refresh():
+    """Drop the pending refresh, if any."""
+    global refresh_timer
+    if refresh_timer is not None:
+        refresh_timer.cancel()
+        refresh_timer = None
+
+
+def schedule_refresh():
+    """Refresh once, a little after the lights change.  Not repeated: on a
+    marginal data line, every re-send can visibly shift the brightness."""
+    global refresh_timer
+    cancel_refresh()
+    if config["refresh_delay"] > 0:
+        refresh_timer = threading.Timer(config["refresh_delay"], refresh_strip)
+        refresh_timer.daemon = True
+        refresh_timer.start()
 
 
 def handle_stop(signum, frame):
@@ -123,22 +144,17 @@ def main():
     """Main program logic."""
     global pixel_strip
 
-    pixel_strip = create_strip(config)
-
-    # On a retry the new strip's buffer is black; restore the last colors so
-    # the refresher doesn't blank the lights.
-    if previous_spread:
-        strip_set_colors(pixel_strip, previous_spread, config["gamma_correction"])
+    # On a retry the new strip's buffer is black; restore the last colors.
+    # Locked so a pending refresh can't send the black buffer.
+    with strip_lock:
+        pixel_strip = create_strip(config)
+        if previous_spread:
+            strip_set_colors(pixel_strip, previous_spread, config["gamma_correction"])
+            pixel_strip.show()
 
     # Turn the strip off when the service is stopped
     signal.signal(signal.SIGTERM, handle_stop)
     signal.signal(signal.SIGINT, handle_stop)
-
-    # Start the refresher once, even if main() is retried
-    global refresher_started
-    if config["refresh_interval"] > 0 and not refresher_started:
-        threading.Thread(target=refresh_strip, daemon=True).start()
-        refresher_started = True
 
     # Connect to server
     sio.connect(config["api_domain"])
