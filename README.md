@@ -29,6 +29,40 @@ Run with `uv run lumiere-client/client.py`. Stopping it (SIGTERM or Ctrl-C) turn
 
 Note that `sudo` is necessary to be able to access the GPIO pins. ??
 
+## Animations
+
+When the lights change, the client picks a transition with the light set's `id`
+as the seed, so every client shows the same one. The choices are the
+`ANIMATIONS` list at the bottom of `lumiere-client/animate.py`. It is a
+constant, not config: every client must run the same list.
+
+Try them without the API or a Pi:
+
+```sh
+uv run lumiere-client/cli.py list                         # all animations; * = used by the client
+uv run lumiere-client/cli.py preview                      # play the used ones in the terminal
+uv run lumiere-client/cli.py preview shockwave --speed 0.5 --loop
+uv run lumiere-client/cli.py preview comet --from red,white --to "#007a3d,#ce1126" --spread 3
+uv run lumiere-client/cli.py bench                        # frame compute time vs the frame budget
+```
+
+The preview needs a truecolor terminal. See `preview --help` for the other
+options (`--pixels`, `--fps`, `--id`, `--wide`, ...).
+
+On a Pi, `sudo uv run lumiere-client/cli.py preview --strip <name>` plays on
+the real lights, and `cli.py off` turns them off. Stop the service first: two
+processes driving the strip garble it.
+
+### Adding an animation
+
+In `animate.py`, write a function decorated with `@animation(name, seconds)`.
+It gets the start and end colors (lists of RGB tuples, channels 0 - 1) and a
+seeded `random.Random`. It returns a list of `Phase(share, easing, render)`,
+where `render(t)` returns a frame for `t` from 0 to 1. Use the helpers in
+`frames.py` (`mix`, `mix_hsv`, `add_white`, `noise_1d`, ...). Don't use the
+global `random`. The last frame is always set to the end colors. Add it to
+`ANIMATIONS` once it looks right; the tests cover every registered animation.
+
 ## Tests
 
 ```sh

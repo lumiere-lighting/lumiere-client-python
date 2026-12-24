@@ -5,9 +5,10 @@ import signal
 import threading
 
 import socketio
-from animate import all_animations
+from animate import ANIMATIONS, play
 from config import get_config
 from dotenv import load_dotenv
+from outputs import StripOutput
 from tenacity import after_log, retry, stop_after_attempt, wait_fixed
 from utils import create_strip, shutdown, spread_colors, strip_set_colors
 
@@ -76,14 +77,15 @@ def lights(lights):
         if previous_spread:
             id = lights["id"]
             random.seed(f"{id}-animation")
-            animation = random.choice(all_animations)
-            animation(
+            animation = random.choice(ANIMATIONS)
+            logger.info(f"Animation: {animation.name}")
+            play(
+                animation,
                 previous_spread,
                 spread,
-                pixel_strip,
-                lights["id"],
+                id,
+                StripOutput(pixel_strip, config["gamma_correction"]),
                 framerate=config["frame_rate"],
-                gamma_correction=config["gamma_correction"],
             )
 
         # Always end on the exact final colors, which also re-sends them in
